@@ -44,13 +44,27 @@ os.environ["JUDGE_MODEL"] = "hf/Qwen/Qwen3-4B"   # free, same T4, ~2x slower
 Only worth it once the main runs are done. A 4B judging a 1.7B is a weak judge, and
 saying so in the write-up is better than pretending otherwise.
 
+## Cell 4b - optional: paraphrase condition, free
+
+```python
+!python scripts/make_paraphrases.py --model Qwen/Qwen3-4B
+!python scripts/make_paraphrases.py --review
+```
+
+Read the twenty pairs it prints. If several changed the meaning, delete them from
+`results/paraphrases.json` or skip the condition - a bad paraphrase set produces a
+robustness number that measures the paraphraser, not the model. With the file
+present `run_all.sh` picks the condition up automatically; without it, the other
+three conditions run and paraphrase is reported as not run.
+
 ## Cell 5 - the full study
 
 ```python
 !chmod +x run_all.sh && ./run_all.sh
 ```
 
-About 3-4 hours: six LoRA runs plus 28 evaluations. Run it in one session; Kaggle
+About 3-4 hours: six LoRA runs plus 21 evaluations (28 with paraphrase).
+At 300 samples each eval takes about 6 minutes on a T4. Run it in one session; Kaggle
 stops a notebook at 12 hours and only `/kaggle/working` survives.
 
 ## Cell 6 - results out

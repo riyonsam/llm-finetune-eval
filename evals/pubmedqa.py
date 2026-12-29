@@ -61,10 +61,9 @@ def clean() -> Task:
 
 @task
 def paraphrase() -> Task:
-    rows = cond_paraphrase(TEST)
-    if not rows:
-        raise RuntimeError("No paraphrases found. Run scripts/make_paraphrases.py first.")
-    return _task(rows)
+    """Empty when results/paraphrases.json is missing: the condition is reported as
+    not run, never silently filled with clean data."""
+    return _task(cond_paraphrase(TEST))
 
 @task
 def distractor() -> Task:

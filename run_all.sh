@@ -9,8 +9,16 @@ N=300
 # enable_thinking=false turns it off; max-tokens 8 caps what is left.
 EVAL_FLAGS="-M enable_thinking=false --max-tokens 8 --max-connections 16 --limit $N"
 
+# paraphrase only runs when the paraphrases exist (scripts/make_paraphrases.py)
+TASKS="evals/pubmedqa.py@clean evals/pubmedqa.py@distractor evals/pubmedqa.py@format_shift"
+if [ -f results/paraphrases.json ]; then
+  TASKS="$TASKS evals/pubmedqa.py@paraphrase"
+else
+  echo "note: results/paraphrases.json missing - paraphrase condition will be skipped"
+fi
+
 echo "== 1. baseline: no fine-tuning =="
-inspect eval evals/pubmedqa.py --model "hf/$BASE" $EVAL_FLAGS
+inspect eval $TASKS --model "hf/$BASE" $EVAL_FLAGS
 
 echo "== 2. train: 3 seeds + 3 matched shuffled-label controls =="
 for s in 0 1 2; do
@@ -20,7 +28,7 @@ done
 
 echo "== 3. evaluate every adapter on every condition =="
 for d in results/adapters/*/; do
-  inspect eval evals/pubmedqa.py --model "hf/$d" $EVAL_FLAGS
+  inspect eval $TASKS --model "hf/$d" $EVAL_FLAGS
 done
 
 echo "== 4. analysis =="
