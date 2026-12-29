@@ -4,8 +4,9 @@
   inspect eval evals/pubmedqa.py@distractor --model hf/results/adapters/finetuned_seed0
   inspect eval evals/pubmedqa.py            --model ...        # runs them all
 
-Two scorers run on every sample: exact match, and an LLM judge. Comparing the two
-is the second result of the project, not an afterthought.
+Three free scorers run on every sample: strict exact match, a lenient normalised
+match, and a refusal rate. The gap between strict and lenient measures how much of
+a score is formatting rather than answers - the second result of the project.
 """
 from __future__ import annotations
 import sys
@@ -20,15 +21,16 @@ from inspect_ai.dataset import MemoryDataset, Sample
 from inspect_ai.scorer import exact, model_graded_qa
 from inspect_ai.solver import generate, system_message
 
+from evals.scorers import lenient_match, refused
 from src.data import (cond_clean, cond_distractor, cond_format, cond_paraphrase,
                       load_splits)
 
 SYSTEM = "Answer the question using only the context given. Reply with one word."
 
-# The judge is optional. Set JUDGE_MODEL to switch it on, e.g.
-#   export JUDGE_MODEL=openai/gpt-4o-mini
-# With no judge the eval still runs and reports exact match, so a missing API key
-# costs you the second scorer, never the whole run.
+# Three free scorers always run: exact, lenient_match and refused.
+# A model judge is optional and off by default - it costs money and adds noise.
+# To switch one on, point JUDGE_MODEL at any model Inspect supports, including a
+# local one on the same GPU, e.g. JUDGE_MODEL=hf/Qwen/Qwen3-4B
 JUDGE_MODEL = os.environ.get("JUDGE_MODEL")
 
 
@@ -41,11 +43,9 @@ def _dataset(rows) -> MemoryDataset:
 
 
 def _task(rows) -> Task:
-    scorers = [exact()]
+    scorers = [exact(), lenient_match(), refused()]
     if JUDGE_MODEL:
         scorers.append(model_graded_qa(model=JUDGE_MODEL))
-    else:
-        print("JUDGE_MODEL not set - running exact match only (judge scorer skipped)")
     return Task(
         dataset=_dataset(rows),
         solver=[system_message(SYSTEM), generate()],

@@ -6,7 +6,7 @@ Quota is 30 GPU-hours a week and 12 hours a session; the full run needs about 4.
 ## Cell 1 - get the code
 
 ```python
-!git clone https://github.com/<you>/llm-finetune-eval.git /kaggle/working/proj
+!git clone https://github.com/riyonsam/llm-finetune-eval.git /kaggle/working/proj
 %cd /kaggle/working/proj
 ```
 
@@ -31,18 +31,18 @@ Qwen3 is ungated, so no Hugging Face token is needed.
 
 Expect well under a minute. If this is slow, a flag is missing.
 
-## Cell 4 - optional: switch the judge on
+## Cell 4 - optional: a free local judge
+
+Nothing here costs money. The three scorers that always run (exact, lenient_match,
+refused) need no API. If you want a model judge as well, run one on the same GPU:
 
 ```python
 import os
-from kaggle_secrets import UserSecretsClient
-os.environ["JUDGE_MODEL"] = "openai/gpt-4o-mini"
-os.environ["OPENAI_API_KEY"] = UserSecretsClient().get_secret("OPENAI_API_KEY")
+os.environ["JUDGE_MODEL"] = "hf/Qwen/Qwen3-4B"   # free, same T4, ~2x slower
 ```
 
-Add the key under Add-ons > Secrets first. Roughly 3,600 judged samples at a few
-cents per thousand: budget a dollar or two. Without this cell everything still runs,
-reporting exact match only.
+Only worth it once the main runs are done. A 4B judging a 1.7B is a weak judge, and
+saying so in the write-up is better than pretending otherwise.
 
 ## Cell 5 - the full study
 

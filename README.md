@@ -19,7 +19,7 @@ answer format? This repo measures the difference with matched controls.
 | Adaptation | vanilla LoRA, r=16, all attention and MLP linear layers |
 | Data | PubMedQA `pqa_labeled`, fixed 700/300 split, split seed never varies |
 | Runs | 3 training seeds, plus 3 matched shuffled-label controls |
-| Evaluation | Inspect (UK AISI), 4 conditions, 2 scorers |
+| Evaluation | Inspect (UK AISI), 4 conditions, 3 free scorers |
 
 **Conditions.** `clean` (as written) · `paraphrase` (reworded question, same meaning) ·
 `distractor` (an unrelated abstract prepended) · `format` (answer options renamed and
@@ -29,8 +29,11 @@ reordered).
 Any gain it shows is format-learning, not knowledge. The gap between the fine-tuned
 model and this control is the real effect size.
 
-**Scorers.** Every sample is scored twice, by exact match and by an LLM judge. Where
-the two disagree is reported, not hidden.
+**Scorers.** Three free, deterministic scorers run on every sample: strict `exact`,
+a normalised `lenient_match`, and a `refused` rate for answers that are not a valid
+label at all. The gap between strict and lenient measures how much of a score is
+output formatting rather than answers. A model judge is supported but off by
+default - it costs money and is itself noisy.
 
 ## Results
 
@@ -41,8 +44,8 @@ the two disagree is reported, not hidden.
 | distractor | - | - | - |
 | format | - | - | - |
 
-Mean +/- sd over 3 seeds. Robustness gap and judge-vs-exact disagreement: see
-`results/summary.csv`.
+Mean +/- sd over 3 seeds. Robustness gap, strict-vs-lenient scoring gap and refusal
+rate: see `results/summary.csv`.
 
 ## What didn't work
 
@@ -70,12 +73,13 @@ batch size: 16 on a GPU, 4 or less on a laptop.
 src/config.py     every hyperparameter, in one place
 src/data.py       PubMedQA loading and the four conditions
 src/train_lora.py LoRA fine-tune; --shuffle-labels gives the matched control
-evals/pubmedqa.py Inspect tasks, one per condition, two scorers
+evals/pubmedqa.py Inspect tasks, one per condition
+evals/scorers.py  free scorers: lenient_match, refused
 analysis/analyse.py  logs -> results table, robustness gap, judge disagreement
 ```
 
 ## Limitations
 
 One dataset, one model family, one adapter size. Paraphrases are model-generated and
-spot-checked, not expert-written. The judge is a single model, so judge-vs-exact
-disagreement measures that judge, not judges in general.
+spot-checked, not expert-written. `lenient_match` encodes one person's idea of an
+acceptable answer; a different normaliser would move the numbers.

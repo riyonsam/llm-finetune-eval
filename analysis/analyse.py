@@ -50,11 +50,15 @@ def main(log_dir: str = "results/logs") -> None:
         for _, r in exact_[(exact_.kind == kind) & (exact_.task != "clean")].iterrows():
             print(f"  {kind:10} {r.task:14} {clean[kind] - r['mean']:+.3f}")
 
-    judge = summary.pivot_table(index=["kind", "task"], columns="scorer", values="mean")
-    if {"exact", "model_graded_qa"} <= set(judge.columns):
-        judge["judge_minus_exact"] = (judge["model_graded_qa"] - judge["exact"]).round(4)
-        print("\n== where the LLM judge disagrees with exact match ==")
-        print(judge.to_string())
+    wide = summary.pivot_table(index=["kind", "task"], columns="scorer", values="mean")
+    if {"exact", "lenient_match"} <= set(wide.columns):
+        wide["formatting_artefact"] = (wide["lenient_match"] - wide["exact"]).round(4)
+        print("\n== scoring: lenient minus strict (how much is formatting) ==")
+        print(wide.to_string())
+    if "model_graded_qa" in wide.columns and "lenient_match" in wide.columns:
+        wide["judge_minus_lenient"] = (wide["model_graded_qa"] - wide["lenient_match"]).round(4)
+        print("\n== optional judge vs lenient match ==")
+        print(wide[["lenient_match", "model_graded_qa", "judge_minus_lenient"]].to_string())
     summary.to_csv("results/summary.csv", index=False)
     print("\nwrote results/raw_scores.csv and results/summary.csv")
 
