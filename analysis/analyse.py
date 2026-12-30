@@ -6,21 +6,30 @@ Reports mean and standard deviation across seeds. A single run is never reported
 on its own, and the robustness gap (clean minus perturbed) is computed per model.
 """
 from __future__ import annotations
+import re
 import sys
 from pathlib import Path
 import pandas as pd
 from inspect_ai.log import list_eval_logs, read_eval_log
 
 
-def rows(log_dir: str):
+MIN_SAMPLES = 100   # drops the 20-sample smoke test that shares the log dir
+
+
+def rows(log_dir: str, skipped: list):
     for info in list_eval_logs(log_dir):
         log = read_eval_log(info.name, header_only=True)
         if log.status != "success" or not log.results:
             continue
-        model = log.eval.model.split("/")[-1]
-        seed = "".join(c for c in model if c.isdigit()) or "-"
-        kind = ("control" if "control" in model else
-                "finetuned" if "finetuned" in model else "base")
+        # inspect reports an adapter as "hf/results/adapters/finetuned_seed2/".
+        # The trailing slash is the trap: split("/")[-1] is "" and every
+        # adapter run silently reads as the base model.
+        model = log.eval.model.rstrip("/").split("/")[-1]
+        m = re.search(r"(finetuned|control)_seed(\d+)", model)
+        kind, seed = (m.group(1), m.group(2)) if m else ("base", "-")
+        if log.results.total_samples < MIN_SAMPLES:
+            skipped.append((model, log.results.total_samples))
+            continue
         for s in log.results.scores:
             # inspect's built-in exact() reports "mean"; our own scorers report
             # "accuracy". Looking for only one of them silently drops the other.
@@ -33,7 +42,11 @@ def rows(log_dir: str):
 
 
 def main(log_dir: str = "results/logs") -> None:
-    df = pd.DataFrame(rows(log_dir))
+    skipped: list = []
+    df = pd.DataFrame(rows(log_dir, skipped))
+    if skipped:
+        print(f"skipped {len(skipped)} short run(s) (smoke tests): "
+              + ", ".join(f"{m or 'base'} n={n}" for m, n in skipped))
     if df.empty:
         print(f"No successful eval logs in {log_dir}"); return
     df.to_csv("results/raw_scores.csv", index=False)
