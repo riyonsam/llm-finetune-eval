@@ -22,15 +22,25 @@ INSTR = ("Reword this biomedical research question. Keep the meaning and the ans
          "identical; change the wording and sentence structure. Reply with the "
          "reworded question only.\n\nQuestion: {q}\nReworded:")
 OUT = Path("results/paraphrases.json")
+PARAPHRASE_SEED = 0
 
 
-def local(model_name: str) -> dict[str, str]:
+def local(model_name: str, limit: int | None = None) -> dict[str, str]:
     import torch
     from transformers import AutoModelForCausalLM, AutoTokenizer
+    # bfloat16 needs Ampere; a Kaggle T4 is Turing. Same trap as train_lora.py.
+    dtype = (torch.bfloat16 if torch.cuda.is_available()
+             and torch.cuda.is_bf16_supported() else torch.float16)
+    # Sampling without a fixed seed makes the paraphrase set unreproducible, so
+    # the robustness number could not be re-derived from the repo.
+    torch.manual_seed(PARAPHRASE_SEED)
+    print(f"paraphrasing with {model_name}, dtype={dtype}, seed={PARAPHRASE_SEED}")
     tok = AutoTokenizer.from_pretrained(model_name)
     model = AutoModelForCausalLM.from_pretrained(
-        model_name, dtype=torch.bfloat16, device_map="auto")
+        model_name, dtype=dtype, device_map="auto")
     _, test = load_splits()
+    if limit:
+        test = test[:limit]
     out: dict[str, str] = {}
     for i, r in enumerate(test, 1):
         msgs = [{"role": "user", "content": INSTR.format(q=r["question"])}]
@@ -77,11 +87,12 @@ if __name__ == "__main__":
     p.add_argument("--model", default="Qwen/Qwen3-4B", help="local HF model")
     p.add_argument("--api", help="use an API model instead, e.g. gpt-4o-mini")
     p.add_argument("--review", action="store_true", help="print a sample to check")
+    p.add_argument("--limit", type=int, help="only the first N test questions")
     a = p.parse_args()
     if a.review:
         review()
     else:
-        res = api(a.api) if a.api else local(a.model)
+        res = api(a.api) if a.api else local(a.model, a.limit)
         OUT.parent.mkdir(exist_ok=True)
         OUT.write_text(json.dumps(res, indent=2))
         print(f"wrote {len(res)} paraphrases -> {OUT}")

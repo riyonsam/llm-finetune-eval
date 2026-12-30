@@ -49,7 +49,8 @@ def main(log_dir: str = "results/logs") -> None:
               + ", ".join(f"{m or 'base'} n={n}" for m, n in skipped))
     if df.empty:
         print(f"No successful eval logs in {log_dir}"); return
-    df.to_csv("results/raw_scores.csv", index=False)
+    tag = "" if Path(log_dir).name == "logs" else "_" + Path(log_dir).name.replace("logs_", "")
+    df.to_csv(f"results/raw_scores{tag}.csv", index=False)
 
     summary = (df.groupby(["kind", "task", "scorer"])["accuracy"]
                  .agg(["mean", "std", "count"]).round(4).reset_index())
@@ -74,8 +75,8 @@ def main(log_dir: str = "results/logs") -> None:
         wide["judge_minus_lenient"] = (wide["model_graded_qa"] - wide["lenient_match"]).round(4)
         print("\n== optional judge vs lenient match ==")
         print(wide[["lenient_match", "model_graded_qa", "judge_minus_lenient"]].to_string())
-    summary.to_csv("results/summary.csv", index=False)
-    print("\nwrote results/raw_scores.csv and results/summary.csv")
+    summary.to_csv(f"results/summary{tag}.csv", index=False)
+    print(f"\nwrote results/raw_scores{tag}.csv and results/summary{tag}.csv")
 
 
 if __name__ == "__main__":
