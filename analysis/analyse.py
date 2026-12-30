@@ -22,7 +22,9 @@ def rows(log_dir: str):
         kind = ("control" if "control" in model else
                 "finetuned" if "finetuned" in model else "base")
         for s in log.results.scores:
-            acc = s.metrics.get("accuracy")
+            # inspect's built-in exact() reports "mean"; our own scorers report
+            # "accuracy". Looking for only one of them silently drops the other.
+            acc = s.metrics.get("accuracy") or s.metrics.get("mean")
             if acc is None:
                 continue
             yield {"task": log.eval.task.split("@")[-1], "model": model,

@@ -44,6 +44,17 @@ os.environ["JUDGE_MODEL"] = "hf/Qwen/Qwen3-4B"   # free, same T4, ~2x slower
 Only worth it once the main runs are done. A 4B judging a 1.7B is a weak judge, and
 saying so in the write-up is better than pretending otherwise.
 
+## Cell 3b - check training runs at all (2 minutes)
+
+```python
+!python -m src.train_lora --seed 0 --smoke
+```
+
+32 rows, one epoch, saved to `results/smoke/` where the evaluation loop ignores it.
+It prints the dtype and GPU first: on a Kaggle T4 expect `dtype=torch.float16,
+bf16=False`. Do this before committing three hours - a training crash otherwise
+only shows up after the baseline evals have finished.
+
 ## Cell 4b - optional: paraphrase condition, free
 
 ```python

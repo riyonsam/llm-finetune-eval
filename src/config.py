@@ -23,6 +23,7 @@ class TrainCfg:
     grad_accum: int = 8
     max_len: int = 1024
     load_in_4bit: bool = True        # set False if bitsandbytes is unavailable
+    smoke: bool = False              # 32 rows, 1 epoch: a two-minute pipeline check
     out_dir: str = "results/adapters"
 
     @property
