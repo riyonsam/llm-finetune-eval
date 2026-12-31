@@ -21,8 +21,21 @@ unset JUDGE_MODEL
 EVAL_FLAGS="-M enable_thinking=false --max-tokens 8 --max-connections 16 --limit $N"
 
 echo "== 0a. restore adapters from a previous run, if attached =="
+# Kaggle may store the upload as a zip, or auto-extract it into a folder.
 if [ -d /kaggle/input ]; then
-  find /kaggle/input -name 'adapters.zip' -print -exec unzip -q -o {} \; 2>/dev/null || true
+  Z=$(find /kaggle/input -name 'adapters.zip' 2>/dev/null | head -1)
+  if [ -n "$Z" ]; then
+    echo "found $Z"
+    unzip -q -o "$Z" || true
+  else
+    D=$(find /kaggle/input -type d -name 'adapters' 2>/dev/null | head -1)
+    if [ -n "$D" ]; then
+      echo "found extracted adapters at $D"
+      mkdir -p results && cp -r "$D" results/ || true
+    else
+      echo "no adapters found under /kaggle/input"
+    fi
+  fi
 fi
 N_ADAPTERS=$(ls -d results/adapters/*/ 2>/dev/null | wc -l)
 echo "adapters present: $N_ADAPTERS"
