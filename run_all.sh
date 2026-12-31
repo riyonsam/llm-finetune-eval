@@ -1,20 +1,33 @@
 #!/usr/bin/env bash
-# Reproduces every number in the README. Written for one CUDA GPU (Kaggle T4 is enough).
-# Budget on a T4: ~6 hours. Each phase saves its output to /kaggle/working as it
-# finishes, so a session that dies late still leaves usable results behind.
+# Reproduces every number in the README. One CUDA GPU (Kaggle T4 is enough).
+#
+# Resumable: if results/adapters already holds the six adapters - restored from a
+# previous run's adapters.zip - training is skipped. Training is ~6.5 h on a T4,
+# so never pay for it twice.
 set -uo pipefail
 export INSPECT_LOG_DIR=results/logs
 BASE=Qwen/Qwen3-1.7B
 N=300
 SEEDS="0 1 2"
-BASE_REPEATS=3          # the base model has no training seed; this measures sampling noise
-JUDGE=${JUDGE_MODEL:-}  # set to e.g. hf/Qwen/Qwen3-4B for the judge-agreement strand
+BASE_REPEATS=3
 
-# Qwen3 reasons by default, which costs thousands of tokens for a one-word answer.
-# enable_thinking=false turns it off; max-tokens 8 caps what is left.
+# Capture the judge, then REMOVE it from the environment. evals/pubmedqa.py reads
+# JUDGE_MODEL at import time, so leaving it set attaches a second model to every
+# eval and a 1.7B + a 4B do not fit on one 16 GB T4. The judge runs at the end
+# instead, by re-scoring finished logs, where it is the only model in memory.
+JUDGE="${JUDGE_MODEL:-}"
+unset JUDGE_MODEL
+
 EVAL_FLAGS="-M enable_thinking=false --max-tokens 8 --max-connections 16 --limit $N"
 
-echo "== 0. paraphrases for the fourth condition =="
+echo "== 0a. restore adapters from a previous run, if attached =="
+if [ -d /kaggle/input ]; then
+  find /kaggle/input -name 'adapters.zip' -print -exec unzip -q -o {} \; 2>/dev/null || true
+fi
+N_ADAPTERS=$(ls -d results/adapters/*/ 2>/dev/null | wc -l)
+echo "adapters present: $N_ADAPTERS"
+
+echo "== 0b. paraphrases for the fourth condition =="
 if [ -f results/paraphrases.json ]; then
   echo "already present, skipping generation"
 else
@@ -30,23 +43,23 @@ else
   echo "note: results/paraphrases.json missing - paraphrase condition is NOT run"
 fi
 
-echo "== 1. baseline: no fine-tuning, $BASE_REPEATS repeats =="
+echo "== 1. train (skipped when the adapters are already here) =="
+if [ "$N_ADAPTERS" -ge 6 ]; then
+  echo "six adapters restored - skipping ~6.5 h of training"
+else
+  for s in $SEEDS; do
+    python -m src.train_lora --seed "$s" || { echo "FATAL: training failed"; exit 1; }
+    python -m src.train_lora --seed "$s" --shuffle-labels || { echo "FATAL: control failed"; exit 1; }
+  done
+  echo "-- saving adapters before anything else can fail"
+  zip -qr /kaggle/working/adapters.zip results/adapters || true
+fi
+
+echo "== 2. baseline: no fine-tuning, $BASE_REPEATS repeats =="
 for r in $(seq 1 "$BASE_REPEATS"); do
   echo "-- base repeat $r/$BASE_REPEATS"
   inspect eval $TASKS --model "hf/$BASE" $EVAL_FLAGS
 done
-
-echo "== 2. train: matched fine-tuned and shuffled-label pairs, seeds $SEEDS =="
-for s in $SEEDS; do
-  python -m src.train_lora --seed "$s" || { echo "FATAL: training failed"; exit 1; }
-  python -m src.train_lora --seed "$s" --shuffle-labels || { echo "FATAL: control failed"; exit 1; }
-done
-
-# Saved now, not at the end: Kaggle wipes the working directory between runs, and
-# retraining to re-analyse costs 90 minutes.
-echo "== 2b. saving adapters =="
-zip -qr /kaggle/working/adapters.zip results/adapters results/paraphrases.json 2>/dev/null \
-  || zip -qr adapters.zip results/adapters 2>/dev/null || true
 
 echo "== 3. evaluate every adapter on every condition =="
 for d in results/adapters/*/; do
@@ -54,20 +67,20 @@ for d in results/adapters/*/; do
 done
 
 if [ -n "$JUDGE" ]; then
-  echo "== 3b. judge agreement: clean only, base + fine-tuned, separate log dir =="
-  # A separate directory keeps the judged runs out of the headline table: they are
-  # a scoring comparison, not extra samples of the same measurement.
-  JUDGE_MODEL="$JUDGE" INSPECT_LOG_DIR=results/logs_judge \
-    inspect eval evals/pubmedqa.py@clean --model "hf/$BASE" $EVAL_FLAGS
-  for d in results/adapters/finetuned_*/; do
-    JUDGE_MODEL="$JUDGE" INSPECT_LOG_DIR=results/logs_judge \
-      inspect eval evals/pubmedqa.py@clean --model "hf/$d" $EVAL_FLAGS
+  echo "== 4. judge agreement: re-score the finished clean logs =="
+  # Re-scoring loads only the judge, so the eval model is already out of memory.
+  mkdir -p results/logs_judge
+  for log in results/logs/*clean*.eval; do
+    cp "$log" results/logs_judge/ || continue
+    inspect score "results/logs_judge/$(basename "$log")" \
+      --scorer model_graded_qa -S model="$JUDGE" --action append \
+      || echo "WARNING: judge scoring failed on $(basename "$log") - continuing"
   done
 fi
 
-echo "== 4. analysis =="
+echo "== 5. analysis =="
 python analysis/analyse.py results/logs
 if [ -d results/logs_judge ]; then
-  echo "== 4b. judge-scored runs =="
-  python analysis/analyse.py results/logs_judge
+  echo "== 5b. judge-scored runs =="
+  python analysis/analyse.py results/logs_judge || true
 fi

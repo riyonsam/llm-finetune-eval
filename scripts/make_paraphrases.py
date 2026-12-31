@@ -16,6 +16,9 @@ from __future__ import annotations
 import argparse, json, random
 from pathlib import Path
 
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 from src.data import load_splits
 
 INSTR = ("Reword this biomedical research question. Keep the meaning and the answer "
