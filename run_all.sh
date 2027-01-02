@@ -106,7 +106,7 @@ if [ -n "$JUDGE" ]; then
     # --output-file names the destination outright. Without it, inspect score
     # asks "overwrite or create new file?" - which --action does NOT control.
     inspect score "$log" --scorer model_graded_qa -S model="$JUDGE" \
-      --output-file "results/logs_judge/$(basename "$log")" \
+      --output-file "results/logs_judge/$(basename "$log")" --action append \
       || echo "WARNING: judge scoring failed on $(basename "$log") - continuing"
   done
 fi
