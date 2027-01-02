@@ -103,8 +103,10 @@ if [ -n "$JUDGE" ]; then
   # Re-scoring loads only the judge, so the eval model is already out of memory.
   mkdir -p results/logs_judge
   for log in results/logs/*clean*.eval; do
+    # --output-file names the destination outright. Without it, inspect score
+    # asks "overwrite or create new file?" - which --action does NOT control.
     inspect score "$log" --scorer model_graded_qa -S model="$JUDGE" \
-      --log-dir results/logs_judge --action overwrite \
+      --output-file "results/logs_judge/$(basename "$log")" \
       || echo "WARNING: judge scoring failed on $(basename "$log") - continuing"
   done
 fi

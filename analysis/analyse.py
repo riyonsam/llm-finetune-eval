@@ -6,6 +6,7 @@ Reports mean and standard deviation across seeds. A single run is never reported
 on its own, and the robustness gap (clean minus perturbed) is computed per model.
 """
 from __future__ import annotations
+import os
 import re
 import sys
 from pathlib import Path
@@ -13,7 +14,10 @@ import pandas as pd
 from inspect_ai.log import list_eval_logs, read_eval_log
 
 
-MIN_SAMPLES = 100   # drops the 20-sample smoke test that shares the log dir
+# Drops the 20-sample smoke test that shares the log dir. Lower it
+# (MIN_SAMPLES=1) when rehearsing the pipeline at small N, or the rehearsal
+# filters away the very runs it is meant to check.
+MIN_SAMPLES = int(os.environ.get("MIN_SAMPLES", "100"))
 
 
 def rows(log_dir: str, skipped: list):
