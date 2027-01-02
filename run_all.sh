@@ -12,9 +12,12 @@ set -uo pipefail
 exec </dev/null
 export INSPECT_LOG_DIR=results/logs
 BASE=Qwen/Qwen3-1.7B
-N=300
+# Overridable so the whole pipeline can be rehearsed in ~10 minutes before
+# committing hours to it:  N=5 BASE_REPEATS=1 PARA_LIMIT=5 ./run_all.sh
+N=${N:-300}
 SEEDS="0 1 2"
-BASE_REPEATS=3
+BASE_REPEATS=${BASE_REPEATS:-3}
+PARA_LIMIT=${PARA_LIMIT:-}
 
 # Capture the judge, then REMOVE it from the environment. evals/pubmedqa.py reads
 # JUDGE_MODEL at import time, so leaving it set attaches a second model to every
@@ -49,7 +52,7 @@ echo "== 0b. paraphrases for the fourth condition =="
 if [ -f results/paraphrases.json ]; then
   echo "already present, skipping generation"
 else
-  python scripts/make_paraphrases.py --model Qwen/Qwen3-4B \
+  python scripts/make_paraphrases.py --model Qwen/Qwen3-4B ${PARA_LIMIT:+--limit $PARA_LIMIT} \
     && python scripts/make_paraphrases.py --review \
     || echo "WARNING: paraphrase generation failed - continuing with three conditions"
   # keep a copy outside the working tree: 12 minutes of GPU, trivially lost
