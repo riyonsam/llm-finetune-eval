@@ -5,6 +5,11 @@
 # previous run's adapters.zip - training is skipped. Training is ~6.5 h on a T4,
 # so never pay for it twice.
 set -uo pipefail
+
+# Nothing here may ever wait for a keypress. A single "overwrite or create?"
+# prompt from inspect score once burned 11h50m of GPU quota before Kaggle's
+# 12-hour timeout killed it. With stdin closed, a prompt fails instantly instead.
+exec </dev/null
 export INSPECT_LOG_DIR=results/logs
 BASE=Qwen/Qwen3-1.7B
 N=300
@@ -47,6 +52,8 @@ else
   python scripts/make_paraphrases.py --model Qwen/Qwen3-4B \
     && python scripts/make_paraphrases.py --review \
     || echo "WARNING: paraphrase generation failed - continuing with three conditions"
+  # keep a copy outside the working tree: 12 minutes of GPU, trivially lost
+  cp results/paraphrases.json /kaggle/working/ 2>/dev/null || true
 fi
 
 TASKS="evals/pubmedqa.py@clean evals/pubmedqa.py@distractor evals/pubmedqa.py@format_shift"
@@ -71,22 +78,30 @@ fi
 echo "== 2. baseline: no fine-tuning, $BASE_REPEATS repeats =="
 for r in $(seq 1 "$BASE_REPEATS"); do
   echo "-- base repeat $r/$BASE_REPEATS"
-  inspect eval $TASKS --model "hf/$BASE" $EVAL_FLAGS
+  for t in $TASKS; do
+    inspect eval "$t" --model "hf/$BASE" $EVAL_FLAGS \
+      || echo "WARNING: $t failed on the base model - continuing"
+  done
 done
 
 echo "== 3. evaluate every adapter on every condition =="
 for d in results/adapters/*/; do
-  inspect eval $TASKS --model "hf/$d" $EVAL_FLAGS
+  for t in $TASKS; do
+    inspect eval "$t" --model "hf/$d" $EVAL_FLAGS \
+      || echo "WARNING: $t failed on $d - continuing"
+  done
 done
+
+# Logs zipped before the judge step, so a timeout later still leaves the study.
+zip -qr /kaggle/working/results_partial.zip results/logs 2>/dev/null || true
 
 if [ -n "$JUDGE" ]; then
   echo "== 4. judge agreement: re-score the finished clean logs =="
   # Re-scoring loads only the judge, so the eval model is already out of memory.
   mkdir -p results/logs_judge
   for log in results/logs/*clean*.eval; do
-    cp "$log" results/logs_judge/ || continue
-    inspect score "results/logs_judge/$(basename "$log")" \
-      --scorer model_graded_qa -S model="$JUDGE" --action append \
+    inspect score "$log" --scorer model_graded_qa -S model="$JUDGE" \
+      --log-dir results/logs_judge --action overwrite \
       || echo "WARNING: judge scoring failed on $(basename "$log") - continuing"
   done
 fi

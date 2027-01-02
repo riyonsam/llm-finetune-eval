@@ -62,10 +62,15 @@ def cond_format(rows):
     return [{**r, "prompt": tmpl.format(context=r["context"], question=r["question"]),
              "answer": mapping[r["answer"]], "condition": "format"} for r in rows]
 
-def cond_paraphrase(rows, path: str = "results/paraphrases.json"):
+# Absolute, because inspect runs tasks with the cwd set to the task file's
+# directory: a relative path here silently resolves to evals/results/... .
+PARAPHRASE_PATH = Path(__file__).resolve().parents[1] / "results" / "paraphrases.json"
+
+
+def cond_paraphrase(rows, path=None):
     """Uses pre-generated paraphrases (see scripts/make_paraphrases.py).
     Falls back to clean with a loud warning so a missing file never fakes a result."""
-    p = Path(path)
+    p = Path(path) if path else PARAPHRASE_PATH
     if not p.exists():
         print(f"WARNING: {path} missing - paraphrase condition SKIPPED (not substituted)")
         return []
